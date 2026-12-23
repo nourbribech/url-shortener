@@ -7,8 +7,10 @@ services:
       LOG_LEVEL: INFO
       OTEL_SERVICE_NAME: url-shortener          # name shown in Jaeger
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318  # turns tracing ON
+      REDIS_URL: redis://redis:6379/0
     depends_on:
       - jaeger
+      - redis
 
   prometheus:
     image: prom/prometheus:v3.17.0
@@ -29,3 +31,12 @@ services:
     ports:
       - "16686:16686"   # web UI
       - "4318:4318"     # OTLP over HTTP (your app sends spans here)
+  
+  redis:
+    image: redis:8.8.6
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+
+volumes:
+  redis-data:
