@@ -121,6 +121,10 @@ def shorten(payload: ShortenIn):
     SHORTENED.inc()
     return {"code": code}
 
+@app.get("/boom")
+def boom():
+    """Fails on purpose to show errors in logs, metrics and traces."""
+    raise RuntimeError("test error")
 
 # NOTE: this catch-all route must stay last
 @app.get("/{code}")

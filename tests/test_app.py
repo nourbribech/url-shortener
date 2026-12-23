@@ -44,3 +44,7 @@ def test_metrics_are_exposed():
 
 def test_request_id_header():
     assert "x-request-id" in client.get("/health").headers
+
+def test_boom_returns_500():
+    c = TestClient(app, raise_server_exceptions=False)
+    assert c.get("/boom").status_code == 500
