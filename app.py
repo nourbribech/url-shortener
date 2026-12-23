@@ -5,6 +5,7 @@ import secrets
 import string
 import time
 import uuid
+import redis
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
@@ -14,6 +15,8 @@ from pydantic import BaseModel, HttpUrl
 # ---- Configuration: read from the environment (12-factor) ----
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 '''I don’t hardcode settings. In Docker or Kubernetes I change behavior with env vars, not by rebuilding the image (the 12-factor idea). I give it a sensible default and call .upper() so info still works.'''
+
+REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 
 # ---- Structured logging: one JSON object per line ----
 class JsonFormatter(logging.Formatter): #Formatter instances are used to convert a LogRecord to text.
@@ -43,7 +46,7 @@ LATENCY = Histogram("http_request_duration_seconds", "Request latency", ["path"]
 SHORTENED = Counter("urls_shortened_total", "Total URLs shortened")#counts URLs created
 
 app = FastAPI(title="URL Shortener")
-URLS: dict[str, dict] = {}  # in-memory storage, lost on restart
+db = redis.Redis.from_url(REDIS_URL, decode_responses=True)
 ALPHABET = string.ascii_lowercase + string.digits
 
 # ---- Tracing: only enabled if an OTLP endpoint is configured ----
@@ -92,7 +95,7 @@ class ShortenIn(BaseModel):
 def new_code(length: int = 6) -> str: #builds a 6-character random string and loops until it finds one not already in URLS
     while True:
         code = "".join(secrets.choice(ALPHABET) for _ in range(length))
-        if code not in URLS:
+        if not db.exists(f"url:{code}"):
             return code
 
 
@@ -108,16 +111,22 @@ def metrics():
 
 @app.get("/stats/{code}")
 def stats(code: str):
-    entry = URLS.get(code)
-    if entry is None:
+    entry = db.hgetall(f"url:{code}")
+    if not entry:
         raise HTTPException(status_code=404, detail="unknown code")
-    return {"code": code, "url": entry["url"], "clicks": entry["clicks"]}
+    return {"code": code, "url": entry["url"], "clicks": int(entry["clicks"])}
 
 
 @app.post("/shorten", status_code=201)
-def shorten(payload: ShortenIn):
+def shorten(payload: ShortenIn, response: Response):
+    url = str(payload.url)
+    existing = db.get(f"code_for:{url}")
+    if existing:  # this URL was already shortened: return its code, create nothing
+        response.status_code = 200
+        return {"code": existing}
     code = new_code()
-    URLS[code] = {"url": str(payload.url), "clicks": 0}
+    db.hset(f"url:{code}", mapping={"url": url, "clicks": 0})
+    db.set(f"code_for:{url}", code)
     SHORTENED.inc()
     return {"code": code}
 
@@ -129,8 +138,8 @@ def boom():
 # NOTE: this catch-all route must stay last
 @app.get("/{code}")
 def follow(code: str):
-    entry = URLS.get(code)
-    if entry is None:
+    entry = db.hgetall(f"url:{code}")
+    if not entry:
         raise HTTPException(status_code=404, detail="unknown code")
-    entry["clicks"] += 1
+    db.hincrby(f"url:{code}", "clicks", 1)
     return RedirectResponse(entry["url"], status_code=307)

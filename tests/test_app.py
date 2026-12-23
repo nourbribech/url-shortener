@@ -1,8 +1,11 @@
+import fakeredis
 from fastapi.testclient import TestClient
-from app import app
 
+import app as app_module
+
+app_module.db = fakeredis.FakeRedis(decode_responses=True)  # fake in-memory Redis: no server needed
+app = app_module.app
 client = TestClient(app)
-
 
 def test_health():
     r = client.get("/health")
@@ -48,3 +51,10 @@ def test_request_id_header():
 def test_boom_returns_500():
     c = TestClient(app, raise_server_exceptions=False)
     assert c.get("/boom").status_code == 500
+
+def test_same_url_returns_same_code():
+    first = client.post("/shorten", json={"url": "https://example.com/dup"})
+    second = client.post("/shorten", json={"url": "https://example.com/dup"})
+    assert first.status_code == 201
+    assert second.status_code == 200
+    assert first.json()["code"] == second.json()["code"]
