@@ -1,0 +1,21 @@
+groups:
+  - name: url-shortener
+    rules:
+      - alert: HighHttpErrorRate
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+            / sum(rate(http_requests_total[5m])) > 0.05
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "High HTTP 5xx error rate"
+          description: "More than 5% of requests have failed with 5xx for 1 minute."
+      - alert: ApiDown
+        expr: up{job="url-shortener"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "The API is down"
+          description: "Prometheus has not been able to read /metrics for 30 seconds."
