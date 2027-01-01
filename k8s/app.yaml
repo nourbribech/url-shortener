@@ -22,7 +22,7 @@ spec:
     spec:
       containers:
         - name: api
-          image: nourbribech/url-shortener:87d170339c7c668ced30a42813a87f95b2eb4bbc
+          image: nourbribech/url-shortener:e091bf13f91c2b78ba6949c7fc062739ed2ceb38
           ports:
             - containerPort: 8000
           envFrom:

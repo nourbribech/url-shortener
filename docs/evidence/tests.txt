@@ -1,0 +1,19 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.0, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\dell\Documents\3rdyear\devops-proj\url-shortener\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\dell\Documents\3rdyear\devops-proj\url-shortener
+configfile: pytest.ini
+plugins: anyio-4.16.0
+collecting ... collected 9 items
+
+tests/test_app.py::test_health PASSED                                    [ 11%]
+tests/test_app.py::test_shorten_returns_code PASSED                      [ 22%]
+tests/test_app.py::test_redirect_and_click_count PASSED                  [ 33%]
+tests/test_app.py::test_unknown_code_returns_404 PASSED                  [ 44%]
+tests/test_app.py::test_invalid_url_returns_422 PASSED                   [ 55%]
+tests/test_app.py::test_metrics_are_exposed PASSED                       [ 66%]
+tests/test_app.py::test_request_id_header PASSED                         [ 77%]
+tests/test_app.py::test_boom_returns_500 PASSED                          [ 88%]
+tests/test_app.py::test_same_url_returns_same_code PASSED                [100%]
+
+============================== 9 passed in 1.50s ==============================
