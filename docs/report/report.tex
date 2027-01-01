@@ -1,0 +1,161 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.9cm]{geometry}
+\usepackage{microtype}
+\usepackage{booktabs,tabularx}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[hidelinks]{hyperref}
+
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titlespacing*{\section}{0pt}{9pt}{3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlist{nosep,leftmargin=1.4em}
+
+% Red markers: things to confirm or fill in. None may remain in the final version.
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries URL Shortener: a DevOps Pipeline End to End}\\[4pt]
+  Nour Bribech \quad\textbar\quad \todo{class, teacher, date}\\[2pt]
+  \small Code: \url{https://github.com/nourbribech/url-shortener}
+  \quad Image: \texttt{nourbribech/url-shortener} (Docker Hub)
+\end{center}
+
+\section{Overview and architecture}
+
+The service is a small REST API (144 lines of Python) that turns long URLs into
+short codes, redirects visitors and counts clicks. It is deliberately small: the
+focus of the project is the automation around it. Links are stored in Redis
+rather than in the application's memory, so the API is stateless and can be
+restarted or replicated without losing data.
+
+\begin{center}
+\begin{tikzpicture}[
+  font=\footnotesize,
+  box/.style={draw,rounded corners=2pt,align=center,minimum height=0.95cm,inner xsep=5pt,fill=blue!5},
+  main/.style={box,fill=green!8},
+  arr/.style={-{Stealth[length=5pt]},semithick}]
+  \node[box] (pr) {Pull request};
+  \node[box,right=0.6cm of pr] (chk) {Tests (pytest)\\SAST (Bandit)};
+  \node[box,right=0.6cm of chk] (build) {Build\\image};
+  \node[box,right=0.6cm of build] (kind) {Deploy to a\\temporary cluster};
+  \node[box,right=0.6cm of kind] (zap) {DAST\\(OWASP ZAP)};
+  \node[main,right=0.6cm of zap] (hub) {Publish to\\Docker Hub};
+  \draw[arr] (pr)--(chk); \draw[arr] (chk)--(build); \draw[arr] (build)--(kind);
+  \draw[arr] (kind)--(zap); \draw[arr] (zap)--(hub);
+  \node[below=0.1cm of hub,font=\scriptsize\itshape] {only on main};
+\end{tikzpicture}
+\end{center}
+
+Each task starts as a GitHub issue and is developed on its own branch. A pull
+request runs the pipeline above, and the \texttt{main} branch only accepts changes
+through pull requests whose required checks pass.
+
+\section{Tools and choices}
+
+\begin{tabularx}{\linewidth}{@{}l l X@{}}
+\toprule
+\textbf{Need} & \textbf{Tool} & \textbf{Why} \\
+\midrule
+API & FastAPI & Little code, input validation and interactive documentation included \\
+Storage & Redis & The data is a simple code-to-URL lookup; atomic counters never lose a click \\
+Packaging & Docker, Compose & Same image everywhere; Compose starts the five local services together \\
+CI/CD & GitHub Actions & Runs next to the code, on a clean machine each time \\
+Cluster & kind & A real Kubernetes cluster that runs on a laptop and inside the pipeline \\
+Security & Bandit, OWASP ZAP & One reads the source code, the other probes the running application \\
+Monitoring & Prometheus, Grafana, Jaeger & Metrics, dashboards and traces, with OpenTelemetry in the API \\
+\bottomrule
+\end{tabularx}
+
+The image is based on \texttt{python:3.12-slim}, runs as a non-root user and is
+about 54\,MB compressed. Dependencies are installed before the code is copied, so
+Docker reuses that layer when only the code changes.
+
+\section{CI/CD pipeline}
+
+\begin{enumerate}
+  \item \textbf{Test and SAST} run in parallel. They are the fastest checks, so mistakes show up early.
+  \item \textbf{Build and deploy.} The image is built, loaded into a temporary kind
+        cluster and deployed with the same manifests used locally. The job fails if the
+        pods do not become ready or if a test request fails.
+  \item \textbf{DAST.} ZAP scans the running service and its report is saved as an artifact.
+  \item \textbf{Publish.} Only on \texttt{main}, the image that was just tested is pushed
+        to Docker Hub, tagged with the commit SHA and \texttt{latest}.
+\end{enumerate}
+
+Deploying \emph{before} the merge was a deliberate choice: a change that breaks the
+deployment is caught on the pull request instead of on \texttt{main}. The SHA tag
+links every running image to one commit, which makes rollback simple.
+\todo{confirm after the first green deploy-dast run, and give its duration}
+
+\section{Observability}
+
+A single middleware measures every request, so no endpoint contains monitoring code.
+
+\begin{itemize}
+  \item \textbf{Metrics:} \texttt{/metrics} exposes request counts, a latency histogram and
+        the number of URLs shortened. Prometheus reads it every 5 seconds. Labels use the
+        route template (\texttt{/\{code\}}) instead of the real URL, which would create
+        one time series per link.
+  \item \textbf{Logs:} one JSON object per request, with a request ID that links an error
+        to its request.
+  \item \textbf{Traces:} OpenTelemetry sends one trace per request to Jaeger. Tracing is
+        enabled by an environment variable, so tests do not need Jaeger.
+\end{itemize}
+
+A \texttt{/boom} endpoint fails on purpose, to check that errors appear in all three.
+\todo{one finding from the dashboard, e.g.\ error ratio or p95 during the test}
+
+% When the screenshot exists, uncomment:
+% \begin{center}\includegraphics[width=0.85\linewidth]{../evidence/grafana-dashboard.png}\end{center}
+
+\section{Security}
+
+\begin{itemize}
+  \item \textbf{SAST:} Bandit reports no issues in \texttt{app.py}. Short codes are generated
+        with \texttt{secrets} rather than \texttt{random}, whose output is predictable.
+  \item \textbf{DAST:} \todo{ZAP results: number of warnings, what was fixed, what was accepted and why}
+        ZAP warnings are reported without blocking the pipeline, so they are reviewed by hand.
+  \item \textbf{Other measures:} Docker Hub credentials are stored as GitHub secrets, the
+        container does not run as root, and Redis is not exposed outside its network.
+\end{itemize}
+
+\section{Kubernetes}
+
+The API runs as a Deployment with two replicas behind a Service, and Redis has its own
+Deployment and Service. Settings come from a ConfigMap. A readiness probe decides whether
+a pod receives traffic, and a liveness probe restarts a container that stops responding.
+CPU and memory limits protect the rest of the cluster.
+
+\todo{confirm you did this} To verify that the API is stateless, I deleted both API pods.
+Kubernetes recreated them and existing links still worked, because they are stored in Redis.
+
+\section{Limitations and lessons learned}
+
+\begin{itemize}
+  \item \textbf{Names are contracts.} The first image build failed with an invalid tag
+        because the Docker Hub secret had been saved under the wrong name. GitHub replaced
+        the missing value with an empty string instead of reporting it.
+  \item \textbf{State belongs outside the application.} The first version kept links in
+        memory. They would have been lost at each restart and not shared between replicas.
+  \item \textbf{Reviews find real problems.} My reviewer pointed out that \texttt{/health}
+        returns ``ok'' even when Redis is down, so a pod can look ready while redirects fail.
+  \item \textbf{Known limits.} Redis has no persistent volume in Kubernetes, so links are lost
+        if its pod is replaced. There are no user accounts, and everyone who shortens the
+        same URL shares one code and one click counter.
+\end{itemize}
+
+With more time, I would add persistent storage for Redis, a readiness check that includes
+it, image scanning with Trivy, and automatic deployment to a cloud cluster.
+
+\end{document}

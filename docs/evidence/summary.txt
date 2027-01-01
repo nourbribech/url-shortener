@@ -1,0 +1,29 @@
+Evidence collected on 2027-01-01 21:55
+
+PASS  API responds  HTTP 200
+PASS  Prometheus responds  HTTP 200
+PASS  Grafana responds  HTTP 200
+PASS  Jaeger responds  HTTP 200
+PASS  pytest  ============================== 9 passed in 1.50s ==============================
+PASS  New URL returns 201  code kmmupd
+PASS  Same URL returns 200 and the same code  
+PASS  Short link redirects  307 https://example.com/evidence-20270101215333
+PASS  Click was counted  clicks 1
+PASS  Unknown code returns 404  
+PASS  HighHttpErrorRate alert fires  500 redirects sent
+PASS  Prometheus reads the API  http://api:8000/metrics
+PASS  Every log line is JSON  200 lines, 0 plain text
+PASS  2 app pods ready  ready: 2
+PASS  Redis storage bound  Bound
+PASS  Data survives a deleted Redis pod  value: kept
+PASS  bandit-report.html  run 53197584273
+PASS  zap-report.html  run 53197584273
+PASS  api-docs.png  
+PASS  prometheus-target-up.png  
+PASS  prometheus-alert-firing.png  
+PASS  jaeger-traces.png  
+PASS  jaeger-trace-normal.png  
+PASS  jaeger-trace-error.png  
+PASS  bandit-report.png  
+PASS  zap-report.png  
+PASS  pipeline-green.png  
