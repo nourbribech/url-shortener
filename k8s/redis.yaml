@@ -1,22 +1,46 @@
+apiVersion: v1
+kind: PersistentVolumeClaim    # "I need 100 MB of disk that outlives the pod"
+metadata:
+  name: redis-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 100Mi
+---
 apiVersion: apps/v1
-kind: Deployment          # keeps 1 Redis pod alive
+kind: Deployment
 metadata:
   name: redis
 spec:
   replicas: 1
+  strategy:
+    type: Recreate             # stop the old pod before starting the new one
   selector:
     matchLabels:
-      app: redis          # "pods with this label are mine"
+      app: redis
   template:
     metadata:
       labels:
-        app: redis        # must match the line above
+        app: redis
     spec:
       containers:
         - name: redis
           image: redis:8.8.6
+          args: ["redis-server", "--appendonly", "yes"]   # write changes to disk
           ports:
             - containerPort: 6379
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            periodSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /data                            # where Redis writes
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: redis-data
 ---
 apiVersion: v1
 kind: Service             # gives Redis a fixed address: redis:6379
