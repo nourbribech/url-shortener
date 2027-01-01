@@ -1,14 +1,14 @@
-NAME                        STATUS   ROLES           AGE   VERSION   INTERNAL-IP   EXTERNAL-IP   OS-IMAGE                       KERNEL-VERSION                              CONTAINER-RUNTIME
+﻿NAME                        STATUS   ROLES           AGE   VERSION   INTERNAL-IP   EXTERNAL-IP   OS-IMAGE                       KERNEL-VERSION                              CONTAINER-RUNTIME
 node/devops-control-plane   Ready    control-plane   9d    v1.37.0   172.20.0.2    <none>        Debian GNU/Linux 13 (trixie)   6.18.58.1-microsoft-standard-WSL2 (amd64)   containerd://2.3.4
 
 NAME                            READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                                                               SELECTOR
 deployment.apps/redis           1/1     1            1           8d    redis        redis:8.8.6                                                          app=redis
-deployment.apps/url-shortener   2/2     2            2           8d    api          nourbribech/url-shortener:87d170339c7c668ced30a42813a87f95b2eb4bbc   app=url-shortener
+deployment.apps/url-shortener   2/2     2            2           8d    api          nourbribech/url-shortener:e091bf13f91c2b78ba6949c7fc062739ed2ceb38   app=url-shortener
 
-NAME                                READY   STATUS    RESTARTS      AGE     IP            NODE                   NOMINATED NODE   READINESS GATES
-pod/redis-667d7686f7-2wgwl          1/1     Running   0             2s      10.244.0.11   devops-control-plane   <none>           <none>
-pod/url-shortener-ddf579bb4-fh882   1/1     Running   1 (85m ago)   3d22h   10.244.0.5    devops-control-plane   <none>           <none>
-pod/url-shortener-ddf579bb4-wss7p   1/1     Running   1 (85m ago)   3d22h   10.244.0.4    devops-control-plane   <none>           <none>
+NAME                                 READY   STATUS    RESTARTS   AGE     IP            NODE                   NOMINATED NODE   READINESS GATES
+pod/redis-667d7686f7-2wgwl           1/1     Running   0          15m     10.244.0.11   devops-control-plane   <none>           <none>
+pod/url-shortener-647898d7ff-km8nz   1/1     Running   0          9m48s   10.244.0.12   devops-control-plane   <none>           <none>
+pod/url-shortener-647898d7ff-slhcl   1/1     Running   0          8m53s   10.244.0.13   devops-control-plane   <none>           <none>
 
 NAME                    TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)    AGE   SELECTOR
 service/kubernetes      ClusterIP   10.96.0.1      <none>        443/TCP    9d    <none>
@@ -16,4 +16,4 @@ service/redis           ClusterIP   10.96.59.171   <none>        6379/TCP   8d  
 service/url-shortener   ClusterIP   10.96.72.155   <none>        80/TCP     8d    app=url-shortener
 
 NAME                               STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE   VOLUMEMODE
-persistentvolumeclaim/redis-data   Bound    pvc-72a24f6d-c5f0-43b8-b65d-665c2a29c29e   100Mi      RWO            standard       <unset>                 71m   Filesystem
+persistentvolumeclaim/redis-data   Bound    pvc-72a24f6d-c5f0-43b8-b65d-665c2a29c29e   100Mi      RWO            standard       <unset>                 87m   Filesystem

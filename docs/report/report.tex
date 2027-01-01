@@ -33,7 +33,7 @@
 
 \section{Overview and architecture}
 
-The service is a small REST API (144 lines of Python) that turns long URLs into
+The service is a small REST API (145 lines of Python) that turns long URLs into
 short codes, redirects visitors and counts clicks. It is deliberately small: the
 focus of the project is the automation around it. Links are stored in Redis
 rather than in the application's memory, so the API is stateless and can be
@@ -96,36 +96,50 @@ Docker reuses that layer when only the code changes.
 Deploying \emph{before} the merge was a deliberate choice: a change that breaks the
 deployment is caught on the pull request instead of on \texttt{main}. The SHA tag
 links every running image to one commit, which makes rollback simple.
-\todo{confirm after the first green deploy-dast run, and give its duration}
+The complete run on \texttt{main} takes about 2\,min\,50\,s: 15\,s for the tests, 9\,s for
+Bandit, and 2\,min\,29\,s to build, deploy, scan and publish.
 
 \section{Observability}
 
-A single middleware measures every request, so no endpoint contains monitoring code.
+A single middleware measures every request, so the endpoints need almost no monitoring code.
 
 \begin{itemize}
   \item \textbf{Metrics:} \texttt{/metrics} exposes request counts, a latency histogram and
         the number of URLs shortened. Prometheus reads it every 5 seconds. Labels use the
         route template (\texttt{/\{code\}}) instead of the real URL, which would create
         one time series per link.
-  \item \textbf{Logs:} one JSON object per request, with a request ID that links an error
-        to its request.
+  \item \textbf{Logs:} every line is a JSON object, including errors, with a request ID that
+        links an error to its request.
   \item \textbf{Traces:} OpenTelemetry sends one trace per request to Jaeger. Tracing is
         enabled by an environment variable, so tests do not need Jaeger.
+  \item \textbf{Alerts:} Prometheus raises an alert when more than 5\,\% of requests fail for
+        one minute, or when it cannot reach the API for 30 seconds.
 \end{itemize}
 
-A \texttt{/boom} endpoint fails on purpose, to check that errors appear in all three.
-\todo{one finding from the dashboard, e.g.\ error ratio or p95 during the test}
+A \texttt{/boom} endpoint fails on purpose, to check that errors appear everywhere. During a
+test with mixed traffic, about 10\,\% of requests failed. The error ratio rose on the dashboard
+(Figure~\ref{fig:grafana}) and the alert fired, the logs gave the stack trace, and Jaeger marked
+the failed requests. The 95th percentile latency stayed around 5\,ms.
 
-% When the screenshot exists, uncomment:
-% \begin{center}\includegraphics[width=0.85\linewidth]{../evidence/grafana-dashboard.png}\end{center}
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=0.8\linewidth]{../evidence/grafana-dashboard.png}
+  \caption{Grafana dashboard during the test: request rate, p95 latency, error ratio, memory and links created.}
+  \label{fig:grafana}
+\end{figure}
 
 \section{Security}
 
 \begin{itemize}
   \item \textbf{SAST:} Bandit reports no issues in \texttt{app.py}. Short codes are generated
         with \texttt{secrets} rather than \texttt{random}, whose output is predictable.
-  \item \textbf{DAST:} \todo{ZAP results: number of warnings, what was fixed, what was accepted and why}
-        ZAP warnings are reported without blocking the pipeline, so they are reviewed by hand.
+  \item \textbf{DAST:} ZAP reports 0 high, 3 medium, 6 low and 2 informational alerts. The medium
+        ones are a missing Content Security Policy, missing clickjacking protection, and scripts
+        loaded without an integrity check. They mainly concern the interactive documentation page,
+        as the API itself returns JSON, so I accepted them for this project. In production I would
+        add the security headers and disable that page. The scan is a passive baseline started from
+        \texttt{/docs}, so it does not exercise every endpoint. Its warnings do not block the
+        pipeline and are reviewed by hand.
   \item \textbf{Other measures:} Docker Hub credentials are stored as GitHub secrets, the
         container does not run as root, and Redis is not exposed outside its network.
 \end{itemize}
@@ -137,8 +151,10 @@ Deployment and Service. Settings come from a ConfigMap. A readiness probe decide
 a pod receives traffic, and a liveness probe restarts a container that stops responding.
 CPU and memory limits protect the rest of the cluster.
 
-\todo{confirm you did this} To verify that the API is stateless, I deleted both API pods.
-Kubernetes recreated them and existing links still worked, because they are stored in Redis.
+Redis writes its data to a persistent volume. To verify this, a test script stores a value,
+deletes the Redis pod, waits for Kubernetes to replace it and reads the value back: it was still
+there. Releasing a new version only requires changing the image tag, and Kubernetes then
+replaces the API pods one at a time.
 
 \section{Limitations and lessons learned}
 
@@ -150,12 +166,12 @@ Kubernetes recreated them and existing links still worked, because they are stor
         memory. They would have been lost at each restart and not shared between replicas.
   \item \textbf{Reviews find real problems.} My reviewer pointed out that \texttt{/health}
         returns ``ok'' even when Redis is down, so a pod can look ready while redirects fail.
-  \item \textbf{Known limits.} Redis has no persistent volume in Kubernetes, so links are lost
-        if its pod is replaced. There are no user accounts, and everyone who shortens the
-        same URL shares one code and one click counter.
+  \item \textbf{Known limits.} Redis runs as a single pod, so links are unavailable while it
+        restarts. Monitoring runs in the Compose environment, not in the cluster. There are no user
+        accounts, and everyone who shortens the same URL shares one code and one click counter.
 \end{itemize}
 
-With more time, I would add persistent storage for Redis, a readiness check that includes
-it, image scanning with Trivy, and automatic deployment to a cloud cluster.
+With more time, I would add a readiness check that includes Redis, the missing security
+headers, image scanning with Trivy, and automatic deployment to a cloud cluster.
 
 \end{document}
