@@ -38,6 +38,7 @@ log = logging.getLogger("url-shortener")
 log.addHandler(handler)
 log.setLevel(LOG_LEVEL)
 log.propagate = False
+logging.getLogger("uvicorn").handlers = [handler]  # uvicorn's messages as JSON too
 
 # ---- Metrics ---- prometheus
 REQUESTS = Counter("http_requests_total", "Total HTTP requests",#how much traffic, and how many errors?
