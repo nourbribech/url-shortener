@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: ConfigMap                # settings, kept outside the image
+metadata:
+  name: url-shortener-config
+data:
+  LOG_LEVEL: "INFO"
+  REDIS_URL: "redis://redis:6379/0"
+---
+apiVersion: apps/v1
+kind: Deployment               # keeps 2 copies of the app alive
+metadata:
+  name: url-shortener
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: url-shortener
+  template:
+    metadata:
+      labels:
+        app: url-shortener
+    spec:
+      containers:
+        - name: api
+          image: nourbribech/url-shortener:87d170339c7c668ced30a42813a87f95b2eb4bbc
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: url-shortener-config
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service                  # one address in front of both copies
+metadata:
+  name: url-shortener
+spec:
+  selector:
+    app: url-shortener
+  ports:
+    - port: 80
+      targetPort: 8000
